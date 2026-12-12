@@ -1,0 +1,85 @@
+name: Build installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: zsdesk
+
+      - name: Read the ZSUI revision
+        id: dependency
+        shell: pwsh
+        run: '"revision=$((Get-Content -LiteralPath zsdesk/packaging/zsui-revision.txt -Raw).Trim())" >> $env:GITHUB_OUTPUT'
+
+      - uses: actions/checkout@v7
+        with:
+          repository: qiu7824/zsui
+          ref: ${{ steps.dependency.outputs.revision }}
+          path: zsui
+
+      - uses: dtolnay/rust-toolchain@1.99.0
+
+      - name: Ensure Inno Setup 6 is available
+        id: innosetup
+        shell: pwsh
+        run: |
+          $candidates = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          )
+          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'Inno Setup 6 compiler (ISCC.exe) not found' }
+          "iscc=$iscc" >> $env:GITHUB_OUTPUT
+
+      - name: Build full installer with the official packaging pipeline
+        working-directory: zsdesk
+        shell: pwsh
+        run: |
+          ./scripts/package.ps1 -Editions full `
+            -WorkDir "$env:RUNNER_TEMP\zsdesk-build" `
+            -TargetDir "$env:RUNNER_TEMP\zsdesk-target" `
+            -OutputDir "$env:RUNNER_TEMP\zsdesk-release" `
+            -InnoCompiler '${{ steps.innosetup.outputs.iscc }}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem -LiteralPath "$env:RUNNER_TEMP\zsdesk-release" -Recurse -File | ForEach-Object { Write-Output "PRODUCT: $($_.FullName) ($($_.Length) bytes)" }
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZSDesk-installer
+          path: |
+            ${{ runner.temp }}/zsdesk-release/ZSDesk-*-full-x64-setup.exe
+            ${{ runner.temp }}/zsdesk-release/ZSDesk-*-full-x64.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish installer to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: installer-latest
+          name: ZSDesk Installer (auto build)
+          body: |
+            Windows x64 全量版安装包（Inno Setup setup.exe），由 `main` 分支云端自动构建。
+            包含「在新标签页中打开」设置及目标文件夹已打开时的标签复用。
+            安装后带开始菜单快捷方式与卸载入口；绿色单文件 exe 见 `exe-latest`。
+          files: |
+            ${{ runner.temp }}/zsdesk-release/ZSDesk-*-full-x64-setup.exe
+            ${{ runner.temp }}/zsdesk-release/ZSDesk-*-full-x64.zip
+          fail_on_assets_unavailable: false
