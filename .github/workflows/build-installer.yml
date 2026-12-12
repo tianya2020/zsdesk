@@ -46,6 +46,15 @@ jobs:
             $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           }
           if (-not $iscc) { throw 'Inno Setup 6 compiler (ISCC.exe) not found' }
+          # Inno Setup does not ship the Simplified Chinese language file by
+          # default. Ship it in the repo and copy it into the compiler's
+          # Languages folder so zsdesk.iss can load it offline and reliably.
+          $langDir = Join-Path (Split-Path -Parent $iscc) 'Languages'
+          Copy-Item -LiteralPath 'zsdesk/packaging/windows/ChineseSimplified.isl' `
+            -Destination (Join-Path $langDir 'ChineseSimplified.isl') -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $langDir 'ChineseSimplified.isl'))) {
+            throw 'Failed to install Simplified Chinese language file'
+          }
           "iscc=$iscc" >> $env:GITHUB_OUTPUT
 
       - name: Build full installer with the official packaging pipeline
