@@ -462,6 +462,8 @@ pub struct ExplorerUi {
     /// Split position in thousandths, independent of monitor scaling.
     pub pane_ratio: u16,
     pub double_click_close_tab: bool,
+    /// Open folders in a new tab instead of replacing the active tab.
+    pub open_folder_in_new_tab: bool,
     pub right_click_close_tab: bool,
     pub double_click_blank_up: bool,
     pub single_click_blank_up: bool,
@@ -545,7 +547,7 @@ impl ExplorerUi{
 impl Default for ExplorerUi {
     fn default() -> Self {
         Self { language:crate::i18n::LanguagePreference::System,startup_location:StartupLocation::default(),new_tab_location:NewTabLocation::default(), tab_placement:TabPlacement::Top, side_tabs_width:210,side_tabs_compact:true,dual_pane:false, folder_layouts:Default::default(), pane_ratio:500,
-            double_click_close_tab:true, right_click_close_tab:false, mouse_gestures:true, everything_folder_sizes:false,
+            double_click_close_tab:true, open_folder_in_new_tab:false, right_click_close_tab:false, mouse_gestures:true, everything_folder_sizes:false,
             close_window_on_last_tab:true,double_click_blank_up:true,single_click_blank_up:false,show_tab_count:true,show_tab_list:true,tab_selection_emphasis:false,tab_style:TabStyle::default(),
             show_tree: true, tree_width: 220, show_bookmarks: true, bookmarks_on_right:false,bookmark_display:BookmarkDisplay::default(),navigation_divider:NavigationDivider::default(),interface_text_percent:100, bookmarks_width:210, explorer_tray:false, show_preview: false, preview_width: None, local_shortcuts: Default::default(), file_colors:Default::default(), hide_file_colors:false, show_details: false, columns: ColumnPreferences::default(),
             command_bar: CommandBarPreferences::default(), context_menu: ContextMenuPreferences::default(),

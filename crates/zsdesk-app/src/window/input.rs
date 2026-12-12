@@ -397,7 +397,10 @@ impl WindowState {
             Hit::SearchPanel(action) => unsafe { self.search_panel_action(action) },
             Hit::Address => if let Some(part) = self.crumb_at(p.x, p.y) { unsafe { self.crumb_click(part, ctrl); } },
             Hit::Command(id) => unsafe { self.command(id) },
-            Hit::Bookmark(i) => unsafe { self.open_bookmark(i, ctrl) },
+            Hit::Bookmark(i) => {
+                let setting = self.session.ui.open_folder_in_new_tab;
+                unsafe { self.open_bookmark(i, ctrl || setting, setting && !ctrl) }
+            },
             Hit::BookmarkOverflow => unsafe { self.bookmarks_overflow() },
             Hit::StatusDetails => self.set_view(menus::view_choice("details")),
             Hit::StatusTiles => self.set_view(menus::view_choice("large")),
@@ -410,7 +413,7 @@ impl WindowState {
     pub(super) fn middle_click(&mut self, p: POINT) {
         match self.chrome_hit(p.x, p.y) {
             Hit::Tab(i) | Hit::TabClose(i) => unsafe { self.close_tab(i) },
-            Hit::Bookmark(i) => unsafe { self.open_bookmark(i, true) },
+            Hit::Bookmark(i) => unsafe { self.open_bookmark(i, true, false) },
             Hit::Address => if let Some(CrumbPart::Crumb(i)) = self.crumb_at(p.x, p.y) {
                 let location = self.crumbs[i].location.clone();
                 unsafe { self.new_tab(location); }
@@ -1082,9 +1085,11 @@ impl WindowState {
             }
             return;
         }
-        if matches!(id, "tab-selection-emphasis" | "right-click-close-tab") {
+        if matches!(id, "tab-selection-emphasis" | "right-click-close-tab" | "open-folder-in-new-tab") {
             let field: fn(&mut zsdesk_core::model::explorer::ExplorerUi) -> &mut bool =
-                if id == "right-click-close-tab" { |ui| &mut ui.right_click_close_tab } else { |ui| &mut ui.tab_selection_emphasis };
+                if id == "right-click-close-tab" { |ui| &mut ui.right_click_close_tab }
+                else if id == "open-folder-in-new-tab" { |ui| &mut ui.open_folder_in_new_tab }
+                else { |ui| &mut ui.tab_selection_emphasis };
             match storage::toggle_tab_preference(&self.config_path, field) {
                 Ok(enabled) => { *field(&mut self.session.ui) = enabled; self.invalidate(); self.publish_input_preferences(); },
                 Err(error)=>self.show_message(zsdesk_core::tr_format!("无法保存标签显示设置：{error:#}", error=error)),

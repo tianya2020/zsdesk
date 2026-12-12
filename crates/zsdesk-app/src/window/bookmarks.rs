@@ -82,30 +82,37 @@ impl WindowState {
         self.measure_bookmarks();
         unsafe { self.resize(); }
     }
-    pub(super) unsafe fn open_bookmark(&mut self, index: usize, new_tab: bool) {
+    pub(super) unsafe fn open_bookmark(&mut self, index: usize, new_tab: bool, reuse: bool) {
         let Some(index)=self.bookmark_index(index)else{return;};
-        unsafe{self.open_bookmark_index(index,new_tab);}
+        unsafe{self.open_bookmark_index(index,new_tab,reuse);}
     }
-    unsafe fn open_bookmark_index(&mut self,index:usize,new_tab:bool){
+    unsafe fn open_bookmark_index(&mut self,index:usize,new_tab:bool,reuse:bool){
         let Some(bookmark) = self.session.bookmarks.get(index).cloned() else { return };
         if bookmark.is_folder && self.session.ui.bookmark_display!=BookmarkDisplay::Expanded {
-            if new_tab{unsafe{self.open_bookmark_folder_tabs(index);}}else{unsafe{self.bookmark_dropdown(Some(bookmark.id),self.bookmark_rect(index));}}return;
+            if new_tab{unsafe{self.open_bookmark_folder_tabs(index,reuse);}}else{unsafe{self.bookmark_dropdown(Some(bookmark.id),self.bookmark_rect(index));}}return;
         }
         if bookmark.is_folder{self.session.bookmarks[index].collapsed=!bookmark.collapsed;self.save();unsafe{self.rebuild_bookmarks();}return;}
         if let ShellLocation::Path(path) = &bookmark.target {
             if path.is_file() { unsafe { open_path(self.hwnd, path); } return; }
         }
-        if new_tab { unsafe { self.new_tab(bookmark.target); } } else { unsafe { self.navigate_to(bookmark.target); } }
+        if new_tab {
+            if reuse { unsafe { self.new_tab_reuse(bookmark.target); } }
+            else { unsafe { self.new_tab(bookmark.target); } }
+        } else { unsafe { self.navigate_to(bookmark.target); } }
     }
     /// Opens every folder of a category (nested ones included) as new tabs;
     /// file links are skipped so a category never launches programs.
-    pub(super) unsafe fn open_bookmark_folder_tabs(&mut self,index:usize){
+    /// When `reuse` is set, tabs already showing a target are activated instead of duplicated.
+    pub(super) unsafe fn open_bookmark_folder_tabs(&mut self,index:usize,reuse:bool){
         let Some(bookmark)=self.session.bookmarks.get(index).cloned().filter(|b|b.is_folder)else{return;};
         let targets:Vec<_>=self.session.bookmark_folder_links(bookmark.id).into_iter()
             .filter(|target|target.as_path().is_none_or(|path|!path.is_file())).collect();
         if targets.is_empty(){self.show_message(zsdesk_core::tr_format!("“{}”中没有可打开的文件夹", bookmark.display_name));return;}
         let first=self.session.tabs.len();
-        for target in targets{unsafe{self.new_tab(target);}}
+        for target in targets{
+            if reuse{unsafe{self.new_tab_reuse(target);}}
+            else{unsafe{self.new_tab(target);}}
+        }
         if first<self.session.tabs.len(){unsafe{self.select_tab(first);}}
     }
     /// Keeps the open tabs for later: into an existing category or a new one.
@@ -124,7 +131,7 @@ impl WindowState {
         if self.session.ui.bookmark_display!=BookmarkDisplay::Expanded{return true;}
         // The first click of the pair already toggled it; restore the state.
         self.session.bookmarks[index].collapsed=!self.session.bookmarks[index].collapsed;
-        unsafe{self.open_bookmark_folder_tabs(index);self.rebuild_bookmarks();}true
+        unsafe{self.open_bookmark_folder_tabs(index,false);self.rebuild_bookmarks();}true
     }
     pub(super) unsafe fn bookmark_menu(&mut self, index: usize) {
         let Some(index)=self.bookmark_index(index)else{return;};unsafe{self.bookmark_menu_index(index);}
@@ -152,9 +159,9 @@ impl WindowState {
             entry(zsdesk_core::i18n::text("删除分类及其中的收藏…"), "remove-subtree", bookmark.is_folder, false),
         ]);
         match input::popup(self.hwnd, &spec, None).as_deref() {
-            Some("open") => unsafe { self.open_bookmark_index(index, false) },
-            Some("open-tab") if bookmark.is_folder => unsafe { self.open_bookmark_folder_tabs(index) },
-            Some("open-tab") => unsafe { self.open_bookmark_index(index, true) },
+            Some("open") => unsafe { self.open_bookmark_index(index, false, false) },
+            Some("open-tab") if bookmark.is_folder => unsafe { self.open_bookmark_folder_tabs(index, false) },
+            Some("open-tab") => unsafe { self.open_bookmark_index(index, true, false) },
             Some("save-tabs-here")=>unsafe{self.save_tabs_to_category(Some(bookmark.id));},
             Some("add-here")=>{let target=self.current_location().clone();self.add_bookmark_to(target.title(),target,Some(bookmark.id));},
             Some("new-folder")=>unsafe{self.new_bookmark_folder(if bookmark.is_folder{Some(bookmark.id)}else{bookmark.parent_id});},
@@ -187,7 +194,7 @@ impl WindowState {
                     if let Some(i)=self.session.bookmarks.iter().position(|b|b.id==id){unsafe{self.bookmark_menu_index(i);}}
                 }
             }else if let Some(id)=parse("link-"){
-                if let Some(i)=self.session.bookmarks.iter().position(|b|b.id==id&&!b.is_folder){unsafe{self.open_bookmark_index(i,false);}}
+                if let Some(i)=self.session.bookmarks.iter().position(|b|b.id==id&&!b.is_folder){unsafe{self.open_bookmark_index(i,false,false);}}
             }else if let Some(id)=parse("edit-"){
                 if let Some(i)=self.session.bookmarks.iter().position(|b|b.id==id){unsafe{self.bookmark_menu_index(i);}}
             }else if let Some(id)=parse("add-"){
@@ -214,7 +221,7 @@ impl WindowState {
             Some("add") => self.add_current_bookmark(),
             Some("new-folder")=>unsafe{self.new_bookmark_folder(None);},
             Some("save-tabs")=>unsafe{self.save_tabs_to_category(None);},
-            Some(id) => if let Some(i) = id.strip_prefix("bm-").and_then(|n| n.parse().ok()) { unsafe { self.open_bookmark_index(i, false); } }
+            Some(id) => if let Some(i) = id.strip_prefix("bm-").and_then(|n| n.parse().ok()) { unsafe { self.open_bookmark_index(i, false, false) } }
                 else if let Some(i)=id.strip_prefix("edit-").and_then(|n|n.parse().ok()){unsafe{self.bookmark_menu_index(i);}},
             None => {}
         }

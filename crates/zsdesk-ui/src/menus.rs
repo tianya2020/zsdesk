@@ -287,6 +287,7 @@ fn tab_settings(ui: &ExplorerUi) -> MenuItemSpec {
         MenuItemSpec::Separator,
         entry(zsdesk_core::i18n::text("双击关闭标签页"), "double-click-close-tab", true, ui.double_click_close_tab),
         entry(zsdesk_core::i18n::text("右键直接关闭标签页"), "right-click-close-tab", true, ui.right_click_close_tab),
+        entry(zsdesk_core::i18n::text("在新标签页中打开"), "open-folder-in-new-tab", true, ui.open_folder_in_new_tab),
         submenu(zsdesk_core::i18n::text("新标签页打开位置"),vec![
             entry(zsdesk_core::i18n::text("此电脑"),"new-tab-this-pc",true,matches!(ui.new_tab_location,zsdesk_core::model::explorer::NewTabLocation::ThisPc)),
             entry(zsdesk_core::i18n::text("当前文件夹"),"new-tab-current",true,matches!(ui.new_tab_location,zsdesk_core::model::explorer::NewTabLocation::CurrentFolder)),
@@ -401,6 +402,7 @@ pub fn apply_interface_setting(ui: &mut ExplorerUi, choice: &str) -> bool {
         "dual-pane" => ui.dual_pane = !ui.dual_pane,
         "double-click-close-tab" => ui.double_click_close_tab = !ui.double_click_close_tab,
         "right-click-close-tab" => ui.right_click_close_tab = !ui.right_click_close_tab,
+        "open-folder-in-new-tab" => ui.open_folder_in_new_tab = !ui.open_folder_in_new_tab,
         "double-click-blank-up"=>{
             ui.double_click_blank_up = !ui.double_click_blank_up;
             if ui.double_click_blank_up { ui.single_click_blank_up = false; }
@@ -814,6 +816,18 @@ mod tests {
         assert!(apply_interface_setting(&mut ui, "right-click-close-tab"));
         assert!(ui.right_click_close_tab);
         assert!(apply_interface_setting(&mut ui, "right-click-close-tab"));
+        assert_eq!(ui, original);
+    }
+
+    #[test]
+    fn open_folder_in_new_tab_is_an_opt_in_tab_setting() {
+        let mut ui = ExplorerUi::default();
+        let original = ui.clone();
+        assert!(!ui.open_folder_in_new_tab);
+        assert!(nested_ids(&menu(vec![tab_settings(&ui)])).contains(&"open-folder-in-new-tab".to_owned()));
+        assert!(apply_interface_setting(&mut ui, "open-folder-in-new-tab"));
+        assert!(ui.open_folder_in_new_tab);
+        assert!(apply_interface_setting(&mut ui, "open-folder-in-new-tab"));
         assert_eq!(ui, original);
     }
 

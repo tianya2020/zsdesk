@@ -9,6 +9,12 @@ pub(super) struct NavigationRequest {
 }
 impl NavigationRequest { pub(super) fn new(tab:ExplorerTab)->Self {Self{tab,from_tree:false}} }
 
+/// Index of the tab already showing `location`, if any. Shared by tab reuse
+/// and by open-request de-duplication so both agree on what "same folder" means.
+fn tab_index_for_location(session:&ExplorerSession,location:&ShellLocation)->Option<usize> {
+    session.tabs.iter().position(|t|shell_registration::same_location(t.current(),location))
+}
+
 fn leaves_results(role:BrowserRole,pending_search:bool,target:&ShellLocation)->bool{
     !matches!(target,ShellLocation::Search{..})&&(role==BrowserRole::Results||pending_search)
 }
@@ -35,7 +41,7 @@ impl WindowState {
             if self.open_requests.len()<32{self.open_requests.push_back(request);}
             return;
         }
-        let index=self.session.tabs.iter().position(|t|shell_registration::same_location(t.current(),&request.location));
+        let index=tab_index_for_location(&self.session,&request.location);
         if index==Some(self.session.active_tab){
             let names=if request.selections.is_empty(){request.selection.into_iter().collect()}else{request.selections};
             self.defer_selection(names,false);
@@ -236,6 +242,15 @@ impl WindowState {
         self.session.tabs.push(ExplorerTab::new(id,location));
         self.session.active_tab=self.session.tabs.len()-1;
         unsafe {self.rebuild_tabs();self.navigate_current();}
+    }
+    /// Opens `location` in a tab, reusing an existing tab already showing it.
+    /// Unlike `new_tab`, this never creates a duplicate of the current folder.
+    pub(super) unsafe fn new_tab_reuse(&mut self,location:ShellLocation) {
+        if let Some(index)=tab_index_for_location(&self.session,&location) {
+            unsafe {self.select_tab(index);}
+        } else {
+            unsafe {self.new_tab(location);}
+        }
     }
     pub(super) unsafe fn select_tab(&mut self,index:usize) {
         if index>=self.session.tabs.len(){return;}
@@ -500,6 +515,21 @@ pub(super) fn window_text(hwnd:HWND)->String {
 }
 #[cfg(test)] mod tests {
     use super::*;
+    #[test]
+    fn tab_index_for_location_reuses_only_the_exact_open_folder() {
+        let mut session = crate::storage::default_session();
+        let a = ShellLocation::Path(r"D:\复用测试\alpha".into());
+        let b = ShellLocation::Path(r"D:\复用测试\beta".into());
+        session.tabs = vec![
+            ExplorerTab::new(1, a.clone()),
+            ExplorerTab::new(2, b.clone()),
+        ];
+        session.active_tab = 0;
+        assert_eq!(tab_index_for_location(&session, &a), Some(0), "an already-open folder must be reused");
+        assert_eq!(tab_index_for_location(&session, &b), Some(1), "reuse must find non-active tabs too");
+        assert_eq!(tab_index_for_location(&session, &ShellLocation::Path(r"D:\复用测试\gamma".into())), None, "a new folder must not be reused");
+        assert_eq!(tab_index_for_location(&session, &ShellLocation::ThisPc), None, "unrelated location kinds must not match");
+    }
     #[test]fn relative_addresses_use_the_visible_folder_not_the_program_directory(){
         let current=ShellLocation::Path(r"D:\工程\资料".into());
         assert_eq!(resolve_relative_address(ShellLocation::Path("中文目录".into()),&current).unwrap(),ShellLocation::Path(r"D:\工程\资料\中文目录".into()));
