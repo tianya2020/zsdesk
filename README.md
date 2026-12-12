@@ -96,6 +96,6 @@ English UI is available. Non-Chinese Windows systems use English by default. Cho
 
 ## 构建与许可证
 
-主体使用 Rust 与 Win32/COM，文件浏览和文件操作复用 Windows Shell。构建步骤、依赖和打包参数见[使用与开发说明](docs/user-guide.md)。
+主体使用 Rust 与 Win32/COM，文件浏览和文件操作复用 Windows Shell。构建步骤、依赖和打包参数见[使用与开发说明](docs/user-guide.md)。通过 GitHub Actions 出包（绿色 EXE 与 Windows 安装程序）的方法见[自动出包说明](docs/release-build.md)。
 
 采用 MIT 许可证；第三方组件许可见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
