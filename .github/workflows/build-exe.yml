@@ -1,0 +1,64 @@
+name: Build EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: zsdesk
+
+      - name: Read the ZSUI revision
+        id: dependency
+        shell: pwsh
+        run: '"revision=$((Get-Content -LiteralPath zsdesk/packaging/zsui-revision.txt -Raw).Trim())" >> $env:GITHUB_OUTPUT'
+
+      - uses: actions/checkout@v7
+        with:
+          repository: qiu7824/zsui
+          ref: ${{ steps.dependency.outputs.revision }}
+          path: zsui
+
+      - uses: dtolnay/rust-toolchain@1.99.0
+
+      - name: Build release EXE (full edition)
+        working-directory: zsdesk
+        shell: pwsh
+        run: |
+          cargo build --locked --release -p zsdesk-app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = "target/release/zsdesk-app.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Expected exe not found: $exe" }
+          Copy-Item -LiteralPath $exe -Destination "ZSDesk-full-x64.exe"
+          Write-Output "Built: $((Get-Item -LiteralPath 'ZSDesk-full-x64.exe').Length) bytes"
+
+      - name: Upload EXE as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZSDesk-full-x64
+          path: zsdesk/ZSDesk-full-x64.exe
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish EXE to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: exe-latest
+          name: ZSDesk EXE (auto build)
+          body: |
+            Auto-built from `main` with MSVC on windows-latest.
+            Includes the "Open in new tab" setting with tab reuse.
+            Download `ZSDesk-full-x64.exe` below.
+          files: zsdesk/ZSDesk-full-x64.exe
+          fail_on_assets_unavailable: false
